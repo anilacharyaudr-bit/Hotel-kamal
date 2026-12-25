@@ -72,35 +72,33 @@
     </div>
   </div>
 
-  <!-- PAYMENT MODAL (QR + MANUAL UPI) -->
+  <!-- PAYMENT MODAL (CUSTOMER ONLY REQUESTS COUNTER VERIFICATION) -->
   <div id="paymentModal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
     <div class="bg-white w-full sm:max-w-md rounded-2xl shadow-2xl p-6 space-y-5">
       <div class="flex items-center justify-between border-b pb-3">
-        <h3 class="font-bold text-lg text-slate-800">Complete Payment</h3>
+        <h3 class="font-bold text-lg text-slate-800">Pay at Table</h3>
         <button onclick="closePaymentModal()" class="text-xl font-bold text-slate-400 hover:text-slate-600">&times;</button>
       </div>
 
       <div class="space-y-4">
         <div class="border-2 border-dashed border-amber-300 rounded-xl p-4 text-center space-y-2 bg-amber-50/50">
           <p class="font-bold text-sm text-slate-700">Option 1: Scan Restaurant QR Code</p>
-          <p class="text-xs text-slate-500">Scan the payment QR code kept on your table using GPay, PhonePe, or Paytm.</p>
+          <p class="text-xs text-slate-500">Scan the table QR code with GPay, PhonePe, or Paytm.</p>
           <div class="inline-block bg-white px-4 py-3 rounded-xl border shadow-sm">
             <span class="text-3xl">📱</span>
             <p class="text-xs font-mono font-bold text-amber-900 mt-1">UPI: hotelkamal@upi</p>
           </div>
-          <p class="text-xs font-bold text-slate-700">Amount to Pay: ₹<span id="payModalAmount">0</span></p>
+          <p class="text-xs font-bold text-slate-700">Amount: ₹<span id="payModalAmount">0</span></p>
         </div>
 
-        <p class="text-center text-xs font-semibold text-slate-400 uppercase tracking-wider">OR</p>
-
         <div class="space-y-2">
-          <label class="block text-xs font-semibold text-slate-700">Option 2: Enter UPI ID Manually / Reference</label>
-          <input type="text" id="manualupi" placeholder="e.g. yourname@okicici or hotelkamal@upi" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm" />
-          <p class="text-[11px] text-slate-400">If scanning isn't working, pay using the UPI ID displayed on your table and enter your UPI ID here for confirmation.</p>
+          <label class="block text-xs font-semibold text-slate-700">Option 2: Customer UPI ID / UTR (Optional)</label>
+          <input type="text" id="manualupi" placeholder="e.g. customer@okicici or UTR last 4 digits" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm" />
+          <p class="text-[11px] text-slate-400">Cashier will verify payment on Counter and mark Paid.</p>
         </div>
       </div>
 
-      <button id="confirmPaymentBtn" onclick="confirmCustomerPayment()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl shadow-md">I Have Paid — Confirm Payment</button>
+      <button id="confirmPaymentBtn" onclick="requestCounterPaymentVerification()" class="w-full bg-amber-700 hover:bg-amber-800 text-white font-bold py-3 rounded-xl shadow-md">Notify Counter: Payment Sent</button>
     </div>
   </div>
 
@@ -301,11 +299,13 @@
           </div>
           <div class="text-right flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0">
             <span class="font-bold text-amber-900 text-sm">₹${o.total_amount}</span>
-            ${o.status === 'dispatched' && o.payment_status !== 'paid'
-              ? `<button onclick="openPaymentModal('${o.id}', ${o.total_amount}, '${(o.note || '').replace(/'/g, '')}')" class="bg-green-600 hover:bg-green-700 text-white font-bold px-3 py-1 rounded-lg">Pay Now (Table)</button>`
-              : o.payment_status === 'paid'
-                ? `<span class="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded text-[10px]">✓ Paid</span>`
-                : ''
+            ${o.payment_status === 'paid'
+              ? `<span class="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded text-[10px]">✓ Paid</span>`
+              : o.payment_status === 'verifying'
+                ? `<span class="bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded text-[10px]">⏳ Verifying at Counter</span>`
+                : o.status === 'dispatched'
+                  ? `<button onclick="openPaymentModal('${o.id}', ${o.total_amount}, '${(o.note || '').replace(/'/g, '')}')" class="bg-green-600 hover:bg-green-700 text-white font-bold px-3 py-1 rounded-lg">Pay Now (Table)</button>`
+                  : ''
             }
           </div>
         </div>
@@ -328,24 +328,23 @@
       modal.classList.remove('flex');
     }
 
-    async function confirmCustomerPayment() {
+    async function requestCounterPaymentVerification() {
       if (!state.activePaymentOrderId) return;
       const upiInput = document.getElementById('manualupi').value.trim();
-      const updatedNote = [state.activePaymentOrderNote, upiInput ? `UPI: ${upiInput}` : 'QR Scan Paid'].filter(Boolean).join(' | ');
+      const updatedNote = [state.activePaymentOrderNote, upiInput ? `UPI/Ref: ${upiInput}` : 'QR Scan Sent'].filter(Boolean).join(' | ');
 
       const { error } = await sb.from('orders').update({
-        payment_status: 'paid',
-        status: 'paid',
-        payment_mode: upiInput ? 'table_upi' : 'table_qr',
+        payment_status: 'verifying',
+        payment_mode: upiInput ? 'table_upi_pending' : 'table_qr_pending',
         note: updatedNote
       }).eq('id', state.activePaymentOrderId);
 
       closePaymentModal();
       if (!error) {
-        showToast('✓ Payment confirmed from table!');
+        showToast('Sent to Counter for payment verification');
         loadOrdersAndRequests();
       } else {
-        showToast('Payment error: ' + error.message);
+        showToast('Error: ' + error.message);
       }
     }
 
@@ -507,9 +506,13 @@
                           <span>Status: <b>${o.status.toUpperCase()}</b></span>
                           <b>₹${o.total_amount}</b>
                         </div>
+                        ${o.note ? `<p class="text-[10px] text-slate-600 break-all">${o.note}</p>` : ''}
                         ${o.payment_status === 'paid'
                           ? `<span class="block w-full text-center bg-emerald-100 text-emerald-800 font-bold py-1 rounded text-[10px] mt-1">✓ Paid (${o.payment_mode || 'Cash'})</span>`
-                          : `<button onclick="markOrderPaid('${o.id}')" class="w-full bg-green-600 text-white font-bold py-1 rounded text-[10px] mt-1">Mark Cash Paid</button>`
+                          : `<div class="flex gap-1 mt-1">
+                              <button onclick="markOrderPaid('${o.id}','counter_upi')" class="flex-1 bg-amber-700 text-white font-bold py-1 rounded text-[10px]">${o.payment_status==='verifying'?'Verify UPI':'Confirm UPI'}</button>
+                              <button onclick="markOrderPaid('${o.id}','counter_cash')" class="flex-1 bg-green-600 text-white font-bold py-1 rounded text-[10px]">Cash Paid</button>
+                             </div>`
                         }
                       </div>
                     `).join('') || '<p class="text-xs text-slate-400">No active orders</p>'}
@@ -557,9 +560,9 @@
       loadOrdersAndRequests();
     }
 
-    async function markOrderPaid(id) {
-      await sb.from('orders').update({ payment_status: 'paid', status: 'paid', payment_mode: 'counter_cash' }).eq('id', id);
-      showToast('✓ Marked Cash Paid');
+    async function markOrderPaid(id, mode = 'counter_cash') {
+      await sb.from('orders').update({ payment_status: 'paid', status: 'paid', payment_mode: mode }).eq('id', id);
+      showToast(mode === 'counter_upi' ? '✓ UPI Payment Confirmed' : '✓ Marked Cash Paid');
       loadOrdersAndRequests();
     }
 
