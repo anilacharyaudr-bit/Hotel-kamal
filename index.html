@@ -1,19 +1,184 @@
-<script>
-  const CATEGORY_FALLBACKS = {
-    'Curd': 'https://images.unsplash.com/photo-1626132647523-66f5bf380027?auto=format&fit=crop&q=80&w=300',
-    'Rice': 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&q=80&w=300',
-    'Tandoori': 'https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&q=80&w=300',
-    'default': ''
-  };
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hotel Kamal Family Restaurant - Digital Menu</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    .dish-img { width: 84px; height: 84px; object-fit: cover; }
+  </style>
+</head>
+<body class="bg-amber-50/50 text-slate-800 min-h-screen font-sans">
 
-  function getDishImage(item) {
-    const key = (item.name || '').trim().toLowerCase();
-    const map = {
-      'bundi rayta': '',
-      'butter milk': '',
-      'dahi plain': '',
-      'lassi sweet or salty': ''
+  <!-- HEADER -->
+  <header class="bg-amber-700 text-white shadow-md sticky top-0 z-40">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="bg-green-500 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase">Pure Veg</span>
+        <h1 class="text-base sm:text-lg font-bold">Hotel Kamal Family Restaurant</h1>
+      </div>
+      <p class="text-xs text-amber-100">Chittorgarh</p>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="max-w-4xl mx-auto px-4 py-6 space-y-5">
+    <div class="sticky top-16 z-30 bg-amber-50/90 backdrop-blur-md pt-2 pb-3 space-y-3">
+      <input id="searchInput" oninput="renderCategoriesAndMenu()" placeholder="Search dishes (e.g. Paneer, Roti, Rayta)..." class="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm shadow-sm" />
+      <div id="categoryChips" class="flex gap-2 overflow-x-auto pb-1"></div>
+    </div>
+
+    <div id="menuContainer" class="space-y-6">
+      <p class="text-sm text-slate-500">Loading menu...</p>
+    </div>
+  </main>
+
+  <script>
+    const SUPABASE_URL = 'https://flsnsrvrklgxstuyknhu.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_SlaJmpg9VWRvE1b8NDHJpg_3XtBf6NX';
+
+    // Yahan sirf unhi items ke verified URLs daalein jinki photo aapne khud check ki ho.
+    // Khali chhodne par koi galat/common photo nahi aayegi.
+    const DISH_IMAGES = {
+      // 'bundi rayta': '',
+      // 'butter milk': '',
+      // 'dahi plain': '',
+      // 'lassi sweet or salty': ''
     };
-    return map[key] || (item.image_url || '').trim() || CATEGORY_FALLBACKS[item.category] || '';
-  }
-</script>
+
+    const state = {
+      menuItems: [],
+      selectedCategory: 'All'
+    };
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      await loadMenu();
+      renderCategoriesAndMenu();
+    });
+
+    async function loadMenu() {
+      const container = document.getElementById('menuContainer');
+      try {
+        if (!window.supabase) {
+          container.innerHTML = '<p class="text-sm text-red-600">Supabase library load nahi ho payi. Internet/refresh check karein.</p>';
+          return;
+        }
+        const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        const { data, error } = await sb
+          .from('menu_items')
+          .select('*')
+          .eq('available', true)
+          .order('category')
+          .order('name');
+
+        if (error) {
+          container.innerHTML = `<p class="text-sm text-red-600">Menu load error: ${error.message}</p>`;
+          return;
+        }
+        state.menuItems = Array.isArray(data) ? data : [];
+      } catch (err) {
+        container.innerHTML = `<p class="text-sm text-red-600">Unexpected error: ${err.message || err}</p>`;
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getDishImage(item) {
+      const key = String(item.name || '').trim().toLowerCase();
+      const dbUrl = String(item.image_url || '').trim();
+      const mappedUrl = String(DISH_IMAGES[key] || '').trim();
+      return dbUrl || mappedUrl || '';
+    }
+
+    function setCategory(cat) {
+      state.selectedCategory = cat;
+      renderCategoriesAndMenu();
+    }
+
+    function renderCategoriesAndMenu() {
+      const container = document.getElementById('menuContainer');
+      const chips = document.getElementById('categoryChips');
+      if (!container) return;
+
+      if (!state.menuItems.length) {
+        if (!container.innerHTML.includes('error')) {
+          container.innerHTML = '<p class="text-sm text-slate-500">Koi menu item nahi mila.</p>';
+        }
+        return;
+      }
+
+      const q = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+      const categories = [...new Set(state.menuItems.map(i => i.category || 'Other'))];
+      const cats = ['All', ...categories];
+
+      if (state.selectedCategory !== 'All' && !cats.includes(state.selectedCategory)) {
+        state.selectedCategory = 'All';
+      }
+
+      if (chips) {
+        chips.innerHTML = cats.map(c => {
+          const active = state.selectedCategory === c;
+          const cls = active
+            ? 'bg-amber-700 text-white border-amber-700'
+            : 'bg-white text-slate-700 border-slate-200';
+          return `<button type="button" onclick="setCategory('${escapeHtml(c)}')" class="whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-semibold border ${cls}">${escapeHtml(c)}</button>`;
+        }).join('');
+      }
+
+      const filtered = state.menuItems.filter(i => {
+        const cat = i.category || 'Other';
+        const name = (i.name || '').toLowerCase();
+        return (state.selectedCategory === 'All' || cat === state.selectedCategory) &&
+          (!q || name.includes(q) || cat.toLowerCase().includes(q));
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = '<p class="text-sm text-slate-500">Search se match karta koi item nahi hai.</p>';
+        return;
+      }
+
+      const grouped = {};
+      filtered.forEach(i => {
+        const cat = i.category || 'Other';
+        (grouped[cat] = grouped[cat] || []).push(i);
+      });
+
+      container.innerHTML = Object.keys(grouped).map(cat => `
+        <div>
+          <h2 class="text-base font-bold text-amber-900 border-b border-amber-200 pb-1.5 mb-3">${escapeHtml(cat)}</h2>
+          <div class="grid sm:grid-cols-2 gap-3">
+            ${grouped[cat].map(item => {
+              const imgSrc = getDishImage(item);
+              const imgHtml = imgSrc
+                ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(item.name)}" class="dish-img rounded-xl bg-slate-100 shrink-0" onerror="this.remove()" />`
+                : '';
+              return `
+                <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-100 flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3 min-w-0">
+                    ${imgHtml}
+                    <div class="min-w-0">
+                      <h3 class="font-semibold text-sm text-slate-800 truncate">${escapeHtml(item.name)}</h3>
+                      <p class="text-xs text-slate-500 mt-0.5 line-clamp-2">${escapeHtml(item.description || 'Pure Veg')}</p>
+                    </div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <span class="font-bold text-sm text-amber-800">₹${escapeHtml(item.price)}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>
