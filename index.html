@@ -1,126 +1,19 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hotel Kamal Family Restaurant - Digital Menu</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <style>
-    .dish-img { width: 84px; height: 84px; object-fit: cover; }
-  </style>
-</head>
-<body class="bg-amber-50/50 text-slate-800 min-h-screen font-sans">
+<script>
+  const CATEGORY_FALLBACKS = {
+    'Curd': 'https://images.unsplash.com/photo-1626132647523-66f5bf380027?auto=format&fit=crop&q=80&w=300',
+    'Rice': 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&q=80&w=300',
+    'Tandoori': 'https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&q=80&w=300',
+    'default': ''
+  };
 
-  <!-- HEADER -->
-  <header class="bg-amber-700 text-white shadow-md sticky top-0 z-40">
-    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
-      <div class="flex items-center gap-2">
-        <span class="bg-green-500 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase">Pure Veg</span>
-        <h1 class="text-base sm:text-lg font-bold">Hotel Kamal Family Restaurant</h1>
-      </div>
-      <p class="text-xs text-amber-100">Chittorgarh</p>
-    </div>
-  </header>
-
-  <!-- MAIN CONTENT -->
-  <main class="max-w-4xl mx-auto px-4 py-6 space-y-5">
-    
-    <!-- SEARCH & CATEGORIES -->
-    <div class="sticky top-16 z-30 bg-amber-50/50 backdrop-blur-md pt-2 pb-3 space-y-3">
-      <input id="searchInput" oninput="renderCategoriesAndMenu()" placeholder="Search dishes (e.g. Paneer, Roti)..." class="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm shadow-sm" />
-      <div id="categoryChips" class="flex gap-2 overflow-x-auto pb-1"></div>
-    </div>
-
-    <!-- MENU LIST -->
-    <div id="menuContainer" class="space-y-6"></div>
-  </main>
-
-  <!-- JAVASCRIPT -->
-  <script>
-    const SUPABASE_URL = 'https://flsnsrvrklgxstuyknhu.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_SlaJmpg9VWRvE1b8NDHJpg_3XtBf6NX';
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-    // सटीक डिश-टू-फोटो डायरेक्ट मैपिंग (ताकि कोई भी फोटो गलत या कॉमन न आए)
-    const EXACT_DISH_IMAGES = {
-      'Paneer Butter Masala': 'https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&q=80&w=300',
-      'Kadhai Paneer': 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&q=80&w=300',
-      'Dal Makhani': 'https://images.unsplash.com/photo-1546833999-b9f581999719?auto=format&fit=crop&q=80&w=300',
-      'Dal Fry': 'https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&q=80&w=300',
-      'Jeera Rice': 'https://images.unsplash.com/photo-1633964913295-ceb43826e7c8?auto=format&fit=crop&q=80&w=300',
-      'Veg Biryani': 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&q=80&w=300',
-      'Bhindi Masala': 'https://images.unsplash.com/photo-1596797038530-2c107229654b?auto=format&fit=crop&q=80&w=300',
-      'Aloo Gobi': 'https://images.unsplash.com/photo-1631515200295-a86d2bbfe0e2?auto=format&fit=crop&q=80&w=300',
-      'Butter Roti': 'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?auto=format&fit=crop&q=80&w=300',
-      'Naan': 'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?auto=format&fit=crop&q=80&w=300',
-      'Masala Dosa': 'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?auto=format&fit=crop&q=80&w=300'
+  function getDishImage(item) {
+    const key = (item.name || '').trim().toLowerCase();
+    const map = {
+      'bundi rayta': '',
+      'butter milk': '',
+      'dahi plain': '',
+      'lassi sweet or salty': ''
     };
-
-    let state = {
-      menuItems: [],
-      selectedCategory: 'All'
-    };
-
-    window.addEventListener('DOMContentLoaded', async () => {
-      await loadMenu();
-      renderCategoriesAndMenu();
-    });
-
-    async function loadMenu() {
-      const { data, error } = await sb.from('menu_items').select('*').eq('available', true).order('category').order('name');
-      if (!error && data) state.menuItems = data;
-    }
-
-    function renderCategoriesAndMenu() {
-      const q = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
-      const cats = ['All', ...new Set(state.menuItems.map(i => i.category))];
-      
-      const chips = document.getElementById('categoryChips');
-      if (chips) {
-        chips.innerHTML = cats.map(c =>
-          `<button onclick="state.selectedCategory='${c}';renderCategoriesAndMenu();" class="whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-semibold border ${state.selectedCategory===c?'bg-amber-700 text-white border-amber-700':'bg-white text-slate-700 border-slate-200'}">${c}</button>`
-        ).join('');
-      }
-
-      const filtered = state.menuItems.filter(i =>
-        (state.selectedCategory === 'All' || i.category === state.selectedCategory) &&
-        (!q || i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q))
-      );
-
-      const grouped = {};
-      filtered.forEach(i => (grouped[i.category] = grouped[i.category] || []).push(i));
-      
-      const container = document.getElementById('menuContainer');
-      if (!container) return;
-
-      container.innerHTML = Object.keys(grouped).map(cat => `
-        <div>
-          <h2 class="text-base font-bold text-amber-900 border-b border-amber-200 pb-1.5 mb-3">${cat}</h2>
-          <div class="grid sm:grid-cols-2 gap-3">
-            ${grouped[cat].map(item => {
-              // प्राथमिकता: डिश नाम के अनुसार सही फोटो -> डेटाबेस URL -> डिफ़ॉल्ट फोटो
-              const matchingImage = EXACT_DISH_IMAGES[item.name] || item.image_url || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&q=80&w=300';
-              
-              return `
-                <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-100 flex items-center justify-between gap-3">
-                  <div class="flex items-center gap-3">
-                    <img src="${matchingImage}" alt="${item.name}" class="dish-img rounded-xl bg-slate-100 object-cover" onerror="this.src='https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&q=80&w=300'" />
-                    <div>
-                      <h3 class="font-semibold text-sm text-slate-800">${item.name}</h3>
-                      <p class="text-xs text-slate-500 mt-0.5">${item.description || 'Authentic traditional preparation'}</p>
-                    </div>
-                  </div>
-                  <div class="text-right">
-                    <span class="font-bold text-sm text-amber-800">₹${item.price}</span>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `).join('');
-    }
-  </script>
-</body>
-</html>
+    return map[key] || (item.image_url || '').trim() || CATEGORY_FALLBACKS[item.category] || '';
+  }
+</script>
